@@ -277,3 +277,44 @@ class TestSync:
         assert result.npm_deleted == 1
         mock_npm.delete_host.assert_called_once_with(2)
         mock_pihole.delete_record.assert_called_once_with("sonarr.example.com", "192.168.1.1")
+
+    @patch("sync.engine.NpmClient")
+    @patch("sync.engine.ProxmoxClient")
+    def test_ssl_drift_update_keeps_existing_certificate(
+        self,
+        mock_pve_cls: MagicMock,
+        mock_npm_cls: MagicMock,
+    ) -> None:
+        mock_pve = mock_pve_cls.return_value
+        mock_pve.discover.return_value = [
+            DiscoveredContainer(
+                vmid=100,
+                name="media",
+                node="pve",
+                ip="10.0.0.1",
+                tags="jellyfin+8096",
+            ),
+        ]
+
+        mock_npm = mock_npm_cls.return_value
+        mock_npm.list_hosts.return_value = [
+            {
+                "id": 1,
+                "domain_names": ["jellyfin.example.com"],
+                "forward_scheme": "http",
+                "forward_host": "10.0.0.1",
+                "forward_port": 8096,
+                "advanced_config": MANAGED_MARKER,
+                "certificate_id": 7,
+                "ssl_forced": True,
+                "hsts_enabled": True,
+                "http2_support": False,
+            },
+        ]
+
+        result = sync(_make_settings(ENABLE_SSL=True, NPM_CERTIFICATE_ID=0))
+        assert result.npm_updated == 1
+        mock_npm.update_host.assert_called_once()
+        kwargs = mock_npm.update_host.call_args.kwargs
+        assert kwargs["ssl"] is True
+        assert kwargs["certificate_id"] == 7

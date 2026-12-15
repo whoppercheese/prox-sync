@@ -42,6 +42,60 @@ def _svc(
     )
 
 
+def _ssl_host(host_id: int, hostname: str, **overrides: object) -> dict[str, object]:
+    host = _npm_host(host_id, hostname, "10.0.0.1", 8096)
+    host.update(
+        {
+            "certificate_id": 7,
+            "ssl_forced": True,
+            "hsts_enabled": True,
+            "http2_support": True,
+        }
+    )
+    host.update(overrides)
+    return host
+
+
+class TestSslDrift:
+    def test_no_update_when_ssl_settings_match(self) -> None:
+        desired = [_svc("jellyfin", 8096, "10.0.0.1")]
+        actual = [_ssl_host(1, "jellyfin.example.com")]
+        assert compute_npm_diff(desired, actual, ssl=True) == []
+
+    def test_update_when_http2_off(self) -> None:
+        desired = [_svc("jellyfin", 8096, "10.0.0.1")]
+        actual = [_ssl_host(1, "jellyfin.example.com", http2_support=False)]
+        actions = compute_npm_diff(desired, actual, ssl=True)
+        assert len(actions) == 1
+        assert actions[0].action == DiffAction.UPDATE
+        assert actions[0].npm_host_id == 1
+        assert actions[0].existing_certificate_id == 7
+
+    def test_npm_integer_booleans(self) -> None:
+        # Older NPM versions return 0/1 instead of booleans
+        desired = [_svc("jellyfin", 8096, "10.0.0.1")]
+        ok = [_ssl_host(1, "jellyfin.example.com", http2_support=1, ssl_forced=1, hsts_enabled=1)]
+        assert compute_npm_diff(desired, ok, ssl=True) == []
+        off = [_ssl_host(1, "jellyfin.example.com", http2_support=0)]
+        assert len(compute_npm_diff(desired, off, ssl=True)) == 1
+
+    def test_update_when_certificate_missing(self) -> None:
+        desired = [_svc("jellyfin", 8096, "10.0.0.1")]
+        actual = [_ssl_host(1, "jellyfin.example.com", certificate_id=0)]
+        actions = compute_npm_diff(desired, actual, ssl=True)
+        assert len(actions) == 1
+        assert actions[0].existing_certificate_id == 0
+
+    def test_ssl_settings_ignored_without_ssl(self) -> None:
+        desired = [_svc("jellyfin", 8096, "10.0.0.1")]
+        actual = [_ssl_host(1, "jellyfin.example.com", http2_support=False)]
+        assert compute_npm_diff(desired, actual) == []
+
+    def test_unmanaged_host_untouched(self) -> None:
+        actual = [_ssl_host(1, "manual.example.com", http2_support=False, advanced_config="")]
+        assert compute_npm_diff([], actual, ssl=True) == []
+
+
 class TestComputeNpmDiff:
     def test_create_new_host(self) -> None:
         desired = [_svc("jellyfin", 8096, "10.0.0.1")]

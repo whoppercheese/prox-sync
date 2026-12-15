@@ -118,7 +118,7 @@ Fill in your values:
 | `NPM_PASSWORD` | NPM login password |
 | `PIHOLE_URL` | Pi-hole base URL (e.g. `http://192.168.178.10` or `https://pi.hole`) |
 | `PIHOLE_PASSWORD` | Web password or app password (see Pi-hole setup below) |
-| `ENABLE_SSL` | `true` to enable HTTPS and force SSL |
+| `ENABLE_SSL` | `true` to enable HTTPS, force SSL, HSTS and HTTP/2. Managed hosts whose SSL settings drift (e.g. HTTP/2 switched off) are reset on the next run, because mixed HTTP/2 settings behind one wildcard certificate cause `421 Misdirected Request` |
 | `NPM_CERTIFICATE_ID` | Use an existing NPM certificate for all hosts (`0` = request a new Let's Encrypt cert) |
 | `DETECT_SCHEME` | `true` (default) to probe each backend and forward via `https` if it speaks TLS; `false` always uses `http` |
 | `DETECT_SCHEME_TIMEOUT` | Seconds per backend for the probe (default `3`) |
