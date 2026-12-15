@@ -45,6 +45,9 @@ class ProxyHostDiff:
     forward_port: int | None = None
     forward_scheme: Literal["http", "https"] = "http"
     npm_host_id: int | None = None
+    # Certificate the existing host already uses (0 = none); reused on update
+    # so an update never requests a new certificate when NPM_CERTIFICATE_ID is unset
+    existing_certificate_id: int = 0
 
 
 @dataclass(frozen=True)

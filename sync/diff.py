@@ -23,11 +23,35 @@ def _is_managed(host: dict[str, Any]) -> bool:
     return MANAGED_MARKER in (host.get("advanced_config") or "")
 
 
+def _certificate_id(host: dict[str, Any]) -> int:
+    cert = host.get("certificate_id")
+    return cert if isinstance(cert, int) else 0
+
+
+def _ssl_drift(host: dict[str, Any]) -> list[str]:
+    """Return the SSL settings of a host that differ from what prox-sync sets with SSL on.
+
+    Mixed HTTP/2 settings across hosts sharing one (wildcard) certificate make
+    browsers reuse a connection for another hostname, which nginx answers with
+    421 Misdirected Request. So every managed host must have the same settings.
+    """
+    fields = ("http2_support", "ssl_forced", "hsts_enabled")
+    drift = [field for field in fields if not host.get(field)]
+    if _certificate_id(host) == 0:
+        drift.append("certificate_id")
+    return drift
+
+
 def compute_npm_diff(
     desired: list[Service],
     actual_hosts: list[dict[str, Any]],
+    *,
+    ssl: bool = False,
 ) -> list[ProxyHostDiff]:
     """Compare desired services against existing NPM proxy hosts.
+
+    With ``ssl`` set, managed hosts whose SSL settings (HTTP/2, forced SSL,
+    HSTS, certificate) differ from the defaults are updated as well.
 
     Returns a list of create / update / delete actions.
     """
@@ -68,7 +92,8 @@ def compute_npm_diff(
             ip_changed = existing.get("forward_host") != svc.container_ip
             port_changed = existing.get("forward_port") != svc.port
             scheme_changed = scheme != current_scheme
-            if ip_changed or port_changed or scheme_changed:
+            ssl_drift = _ssl_drift(existing) if ssl else []
+            if ip_changed or port_changed or scheme_changed or ssl_drift:
                 actions.append(
                     ProxyHostDiff(
                         action=DiffAction.UPDATE,
@@ -77,15 +102,17 @@ def compute_npm_diff(
                         forward_port=svc.port,
                         forward_scheme=scheme,
                         npm_host_id=host_id,
+                        existing_certificate_id=_certificate_id(existing),
                     )
                 )
                 log.info(
-                    "Plan UPDATE proxy host %d (%s) → %s://%s:%d",
+                    "Plan UPDATE proxy host %d (%s) → %s://%s:%d%s",
                     host_id,
                     hostname,
                     scheme,
                     svc.container_ip,
                     svc.port,
+                    f" (SSL drift: {', '.join(ssl_drift)})" if ssl_drift else "",
                 )
 
     for hostname, host in managed_by_hostname.items():

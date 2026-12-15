@@ -79,7 +79,7 @@ def _run(
 
     # 3. Compute NPM diff
     actual_hosts = npm.list_hosts()
-    npm_actions = compute_npm_diff(services, actual_hosts)
+    npm_actions = compute_npm_diff(services, actual_hosts, ssl=settings.ENABLE_SSL)
 
     # 4. Compute DNS diff (only in managed mode)
     dns_create_actions: list = []
@@ -147,7 +147,7 @@ def _run(
                 forward_port=action.forward_port,
                 forward_scheme=action.forward_scheme,
                 ssl=settings.ENABLE_SSL,
-                certificate_id=settings.NPM_CERTIFICATE_ID,
+                certificate_id=settings.NPM_CERTIFICATE_ID or action.existing_certificate_id,
             )
             npm_updated += 1
         elif action.action == DiffAction.DELETE:
